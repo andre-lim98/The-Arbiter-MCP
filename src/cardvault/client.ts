@@ -13,6 +13,8 @@ export async function requestCardVault<T>(
 	const response = await axios.get<T>(`${CARDVAULT_API_BASE}${path}`, {
 		params,
 		timeout: API_TIMEOUT_MS,
+		adapter: "fetch",
+		fetchOptions: { cache: "no-store" },
 		headers: {
 			Accept: "application/json",
 		},
