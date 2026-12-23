@@ -57,6 +57,10 @@ const VariantSchema = z.object({
 });
 
 export const CardDetailOutputSchema = z.object({
+	upstreamCores: z.array(z.unknown()).optional(),
+	upstreamLegality: z.unknown().optional(),
+	upstreamRulingsErrata: z.unknown().optional(),
+	upstreamUpdatedAt: z.string().optional(),
 	apiRecordKeys: z.array(z.string()).optional(),
 	apiCoreKeys: z.array(z.string()).optional(),
 	apiPrintKeys: z.array(z.string()).optional(),

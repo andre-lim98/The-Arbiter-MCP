@@ -57,6 +57,10 @@ export interface CardVaultCardPrint {
 }
 
 export interface CardVaultCore {
+	textbox?: unknown;
+	layout_position?: number;
+	name?: string;
+	typebox?: unknown;
 	pitch?: string | null;
 	cost?: string | null;
 	power?: string | null;
@@ -64,6 +68,9 @@ export interface CardVaultCore {
 }
 
 export interface CardVaultCardRecord {
+	card_legality?: unknown;
+	rulings_errata?: unknown;
+	updated_at?: string;
 	card_id?: string;
 	cores?: CardVaultCore[];
 	card_prints?: CardVaultCardPrint[];

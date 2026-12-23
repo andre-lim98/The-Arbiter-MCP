@@ -128,6 +128,15 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 				const resolvedPrintId = asOptionalString(selectedPrint.print_id) ?? printId ?? "";
 
 				const cardDetail: CardDetail = {
+					upstreamCores: card.cores?.map((core) => ({
+						name: core.name,
+						layoutPosition: core.layout_position,
+						textbox: core.textbox,
+						typebox: core.typebox,
+					})),
+					upstreamLegality: card.card_legality,
+					upstreamRulingsErrata: card.rulings_errata,
+					upstreamUpdatedAt: card.updated_at,
 					apiRecordKeys: Object.keys(card).sort(),
 					apiCoreKeys: Object.keys(card.cores?.[0] ?? {}).sort(),
 					apiPrintKeys: Object.keys(selectedPrint).sort(),
