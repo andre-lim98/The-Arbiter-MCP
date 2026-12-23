@@ -55,6 +55,8 @@ describe("CardVault API request arguments", () => {
 		expect(mockGet).toHaveBeenCalledWith(`${API_BASE}/advanced-search/`, {
 			params: { q: "Awakening", page_size: 60, orderby: "name" },
 			timeout: 15000,
+			adapter: "fetch",
+			fetchOptions: { cache: "no-store" },
 			headers: { Accept: "application/json" },
 		});
 	});
@@ -85,6 +87,8 @@ describe("CardVault API request arguments", () => {
 		expect(mockGet).toHaveBeenCalledWith(`${API_BASE}/card_id/WTR001/`, {
 			params: undefined,
 			timeout: 15000,
+			adapter: "fetch",
+			fetchOptions: { cache: "no-store" },
 			headers: { Accept: "application/json" },
 		});
 	});
@@ -120,6 +124,8 @@ describe("CardVault API request arguments", () => {
 		expect(mockGet).toHaveBeenCalledWith(`${API_BASE}/card_id/WTR001/`, {
 			params: undefined,
 			timeout: 15000,
+			adapter: "fetch",
+			fetchOptions: { cache: "no-store" },
 			headers: { Accept: "application/json" },
 		});
 	});
@@ -137,6 +143,8 @@ describe("CardVault API request arguments", () => {
 		expect(mockGet).toHaveBeenCalledWith(`${API_BASE}/product-groups-products/`, {
 			params: { page: 1 },
 			timeout: 15000,
+			adapter: "fetch",
+			fetchOptions: { cache: "no-store" },
 			headers: { Accept: "application/json" },
 		});
 	});
@@ -154,6 +162,8 @@ describe("CardVault API request arguments", () => {
 			{
 				params: { page: 3 },
 				timeout: 15000,
+				adapter: "fetch",
+				fetchOptions: { cache: "no-store" },
 				headers: { Accept: "application/json" },
 			},
 		);
