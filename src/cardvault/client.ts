@@ -14,6 +14,7 @@ export async function requestCardVault<T>(
 		params,
 		timeout: API_TIMEOUT_MS,
 		adapter: "fetch",
+		// Cloudflare Workers rejects the default Fetch cache mode.
 		fetchOptions: { cache: "no-store" },
 		headers: {
 			Accept: "application/json",
