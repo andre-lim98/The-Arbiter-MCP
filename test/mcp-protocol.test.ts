@@ -38,6 +38,7 @@ const EXPECTED_TOOL_NAMES = [
 	"get_fab_card_prints",
 	"get_card_detail",
 	"get_fab_products",
+			"get_official_policy_source",
 ];
 
 // ─────────────────────────────────────────────────
@@ -70,7 +71,7 @@ describe("server/discover", () => {
 // tools/list
 // ─────────────────────────────────────────────────
 describe("tools/list", () => {
-	it("returns all 4 tools", async () => {
+	it("returns all 5 tools", async () => {
 		const response = await mcpModernRequest("tools/list");
 		expect(response.status).toBe(200);
 
@@ -82,7 +83,7 @@ describe("tools/list", () => {
 		for (const expected of EXPECTED_TOOL_NAMES) {
 			expect(toolNames).toContain(expected);
 		}
-		expect(result.tools).toHaveLength(4);
+		expect(result.tools).toHaveLength(5);
 	});
 
 	it("each tool has name, title, description, inputSchema, outputSchema", async () => {
