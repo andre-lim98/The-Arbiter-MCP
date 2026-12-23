@@ -38,7 +38,7 @@ const EXPECTED_TOOL_NAMES = [
 	"get_fab_card_prints",
 	"get_card_detail",
 	"get_fab_products",
-			"get_official_policy_source",
+	"get_official_policy_source",
 ];
 
 // ─────────────────────────────────────────────────
