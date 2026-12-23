@@ -128,6 +128,10 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 				const resolvedPrintId = asOptionalString(selectedPrint.print_id) ?? printId ?? "";
 
 				const cardDetail: CardDetail = {
+					apiRecordKeys: Object.keys(card).sort(),
+					apiCoreKeys: Object.keys(card.cores?.[0] ?? {}).sort(),
+					apiPrintKeys: Object.keys(selectedPrint).sort(),
+					apiFaceKeys: Object.keys(selectedFace ?? {}).sort(),
 					selectedPrintedText: asOptionalString(selectedFace?.printed_rules_text),
 					selectedPrintedLanguage: asOptionalString(selectedFace?.face_language),
 					sourceUrl: `${CARDVAULT_WEB_BASE}/card/${encodeURIComponent(
