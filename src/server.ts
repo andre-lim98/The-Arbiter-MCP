@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { registerGetCardDetailTool } from "./tools/card-detail";
+import { registerOfficialSourceTool } from "./tools/official-source";
 import { registerGetFabCardPrintsTool } from "./tools/prints";
 import { registerGetFabProductsTool } from "./tools/products";
 import { registerSearchFabCardsTool } from "./tools/search";
@@ -15,6 +16,7 @@ export function createServer(): McpServer {
 	registerGetFabCardPrintsTool(server);
 	registerGetCardDetailTool(server);
 	registerGetFabProductsTool(server);
+	registerOfficialSourceTool(server);
 
 	return server;
 }
