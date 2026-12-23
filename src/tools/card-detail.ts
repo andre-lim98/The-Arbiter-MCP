@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { fetchCardById, logAxiosError } from "../cardvault/client";
+import { CARDVAULT_WEB_BASE, fetchCardById, logAxiosError } from "../cardvault/client";
 import type { CardVaultCardPrint } from "../cardvault/types";
 import { logger } from "../logger";
 import { type CardDetail, CardDetailOutputSchema, UNTRUSTED_OUTPUT_NOTE } from "../schemas";
@@ -20,11 +20,12 @@ export function registerGetCardDetailTool(server: McpServer): void {
 			description: `Get detailed information about a specific card including non-English text.
 
 Inputs:
-- cardId (required): The Flesh and Blood card identifier (for example, WTR001).
+- cardId (required): The Flesh and Blood card identifier (for example, sleep-dart-3; not CRU134).
 - printId (optional): Specify when you need a particular variant or language (for example, JA_WTR001).
 
 This tool provides:
-- Complete card data in English and other languages (when available)
+- Printed card data in English and other languages (when available)
+- Selected face printed text, language and source URL; not verified functional text or errata
 - Card attributes (pitch, power, defense, cost)
 - Publication details (set, rarity, artist)
 - All available card variations
@@ -127,6 +128,13 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 				const resolvedPrintId = asOptionalString(selectedPrint.print_id) ?? printId ?? "";
 
 				const cardDetail: CardDetail = {
+					selectedPrintedText: asOptionalString(selectedFace?.printed_rules_text),
+					selectedPrintedLanguage: asOptionalString(selectedFace?.face_language),
+					sourceUrl: `${CARDVAULT_WEB_BASE}/card/${encodeURIComponent(
+						resolvedCardId,
+					)}/${encodeURIComponent(resolvedPrintId)}`,
+					retrievedAt: new Date().toISOString(),
+					functionalTextVerified: false,
 					cardId: resolvedCardId,
 					printId: resolvedPrintId,
 					imageUrl: asStringOrEmpty(selectedFace?.image?.normal),

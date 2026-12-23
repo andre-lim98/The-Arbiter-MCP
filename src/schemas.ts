@@ -57,6 +57,11 @@ const VariantSchema = z.object({
 });
 
 export const CardDetailOutputSchema = z.object({
+	selectedPrintedText: z.string().optional(),
+	selectedPrintedLanguage: z.string().optional(),
+	sourceUrl: z.string().optional(),
+	retrievedAt: z.string().optional(),
+	functionalTextVerified: z.boolean().optional(),
 	cardId: z.string(),
 	printId: z.string(),
 	imageUrl: z.string(),
