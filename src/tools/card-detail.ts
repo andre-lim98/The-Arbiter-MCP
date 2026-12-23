@@ -130,7 +130,9 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 				const cardDetail: CardDetail = {
 					selectedPrintedText: asOptionalString(selectedFace?.printed_rules_text),
 					selectedPrintedLanguage: asOptionalString(selectedFace?.face_language),
-					sourceUrl: `${CARDVAULT_WEB_BASE}/card/${encodeURIComponent(resolvedCardId)}/${encodeURIComponent(resolvedPrintId)}`,
+					sourceUrl: `${CARDVAULT_WEB_BASE}/card/${encodeURIComponent(
+						resolvedCardId,
+					)}/${encodeURIComponent(resolvedPrintId)}`,
 					retrievedAt: new Date().toISOString(),
 					functionalTextVerified: false,
 					cardId: resolvedCardId,
