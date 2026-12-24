@@ -49,6 +49,18 @@ export default {
 
 		// MCP Streamable HTTP endpoint
 		if (url.pathname === "/mcp") {
+			const limiter = (env as Env & {
+				MCP_RATE_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
+			}).MCP_RATE_LIMIT;
+			if (request.method === "POST" && limiter) {
+				const { success } = await limiter.limit({ key: "mcp" });
+				if (!success) {
+					return new Response("Too many requests", {
+						status: 429,
+						headers: { "Retry-After": "60", "Cache-Control": "no-store" },
+					});
+				}
+			}
 			return mcpHandler(request, env, ctx);
 		}
 
