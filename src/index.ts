@@ -49,6 +49,33 @@ export default {
 
 		// MCP Streamable HTTP endpoint
 		if (url.pathname === "/mcp") {
+			if (request.method === "POST" && request.body) {
+				const maxBytes = 65536;
+				const reader = request.body.getReader();
+				const chunks: Uint8Array[] = [];
+				let total = 0;
+				try {
+					while (true) {
+						const { done, value } = await reader.read();
+						if (done) break;
+						total += value.byteLength;
+						if (total > maxBytes) {
+							void reader.cancel().catch(() => {});
+							return new Response("Payload too large", { status: 413 });
+						}
+						chunks.push(value);
+					}
+				} finally {
+					reader.releaseLock();
+				}
+				const body = new Uint8Array(total);
+				let offset = 0;
+				for (const chunk of chunks) {
+					body.set(chunk, offset);
+					offset += chunk.byteLength;
+				}
+				request = new Request(request, { body });
+			}
 			return mcpHandler(request, env, ctx);
 		}
 
