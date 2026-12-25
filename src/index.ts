@@ -57,7 +57,9 @@ export default {
 				try {
 					while (true) {
 						const { done, value } = await reader.read();
-						if (done) break;
+						if (done) {
+							break;
+						}
 						total += value.byteLength;
 						if (total > maxBytes) {
 							void reader.cancel().catch(() => {});
@@ -74,7 +76,7 @@ export default {
 					body.set(chunk, offset);
 					offset += chunk.byteLength;
 				}
-				request = new Request(request, { body });
+				return mcpHandler(new Request(request, { body }), env, ctx);
 			}
 			return mcpHandler(request, env, ctx);
 		}
