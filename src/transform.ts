@@ -75,64 +75,131 @@ export interface LocatedFace {
 	printId: string | undefined;
 }
 
-// Prefers the selected face, then the selected print, before falling back to other prints,
-// so language-specific text is not silently taken from a different printing.
-export function findFaceByLanguage(
-	cardPrints: CardVaultCardPrint[],
-	languageCode: string,
-	selectedPrint?: CardVaultCardPrint,
-	selectedFace?: CardVaultFace,
-): LocatedFace | undefined {
-	const normalizedLanguageCode = languageCode.toLowerCase();
-
-	if (selectedFace && faceLanguage(selectedFace, selectedPrint) === normalizedLanguageCode) {
-		return { face: selectedFace, printId: asOptionalString(selectedPrint?.print_id) };
-	}
-
-	const orderedPrints = selectedPrint
-		? [selectedPrint, ...cardPrints.filter((cardPrint) => cardPrint !== selectedPrint)]
-		: cardPrints;
-
-	for (const cardPrint of orderedPrints) {
-		for (const face of cardPrint.faces ?? []) {
-			if (faceLanguage(face, cardPrint) === normalizedLanguageCode) {
-				return { face, printId: asOptionalString(cardPrint.print_id) };
-			}
-		}
-	}
-
-	return undefined;
+function hasRulesText(face: CardVaultFace | undefined): boolean {
+	return asOptionalString(face?.printed_rules_text) !== undefined;
 }
 
-// Resolves the functional record (core) of a face. Never guesses across faces: when a card
-// has several cores and none can be tied to the face, no core is returned.
+// Resolves the functional record (core) of a face. An explicit link wins. Without one, a
+// core is accepted only when nothing contradicts it, so values never cross faces.
+// siblingFaces are the faces of the same print: an alternate-art back that repeats the
+// name of a linked face is the same card and shares its core.
 export function resolveCoreForFace(
 	cores: CardVaultCore[] | undefined,
 	face: CardVaultFace | undefined,
+	siblingFaces: CardVaultFace[] = [],
 ): CardVaultCore | undefined {
 	const resolvedCores = cores ?? [];
 	if (resolvedCores.length === 0 || !face) {
 		return undefined;
 	}
 
+	const atFacePosition = (core: CardVaultCore): boolean =>
+		typeof face.layout_position === "number" && core.layout_position === face.layout_position;
+
 	const coreId = asOptionalString(face.core);
 	if (coreId) {
-		const linkedCore = resolvedCores.find((core) => asOptionalString(core.id) === coreId);
-		if (linkedCore) {
-			return linkedCore;
+		const linked = resolvedCores.filter((core) => asOptionalString(core.id) === coreId);
+		if (linked.length === 1) {
+			return linked[0];
+		}
+		if (linked.length > 1) {
+			const narrowed = linked.filter(atFacePosition);
+			return narrowed.length === 1 ? narrowed[0] : undefined;
 		}
 	}
 
-	if (typeof face.layout_position === "number") {
-		const samePosition = resolvedCores.filter(
-			(core) => core.layout_position === face.layout_position,
+	// The face names a core that is not in the record: a core with another id is not a match.
+	const candidates = coreId
+		? resolvedCores.filter((core) => asOptionalString(core.id) === undefined)
+		: resolvedCores;
+
+	const positioned = candidates.filter(atFacePosition);
+	if (positioned.length === 1) {
+		return positioned[0];
+	}
+	if (resolvedCores.length !== 1 || candidates.length !== 1) {
+		return undefined;
+	}
+
+	const onlyCore = candidates[0];
+	const positionsDisagree =
+		typeof face.layout_position === "number" &&
+		typeof onlyCore.layout_position === "number" &&
+		face.layout_position !== onlyCore.layout_position;
+	if (!positionsDisagree) {
+		return onlyCore;
+	}
+
+	const faceName = asOptionalString(face.printed_name);
+	const onlyCoreId = asOptionalString(onlyCore.id);
+	const sameCardSibling = siblingFaces.some(
+		(sibling) =>
+			sibling !== face &&
+			faceName !== undefined &&
+			asOptionalString(sibling.printed_name) === faceName &&
+			(onlyCoreId !== undefined
+				? asOptionalString(sibling.core) === onlyCoreId
+				: sibling.layout_position === onlyCore.layout_position),
+	);
+	return sameCardSibling ? onlyCore : undefined;
+}
+
+export interface FaceSelection {
+	print?: CardVaultCardPrint;
+	face?: CardVaultFace;
+	core?: CardVaultCore;
+}
+
+// Finds the face that shows, in another language, the same side of the card as the selected
+// face. Faces of another side are never returned. A face with rules text is preferred, then
+// the selected face, the selected print and the remaining prints in upstream order.
+export function findFaceByLanguage(
+	cardPrints: CardVaultCardPrint[],
+	languageCode: string,
+	cores: CardVaultCore[] | undefined = undefined,
+	selected: FaceSelection = {},
+): LocatedFace | undefined {
+	const normalizedLanguageCode = languageCode.toLowerCase();
+
+	const sameSide = (face: CardVaultFace, cardPrint: CardVaultCardPrint): boolean => {
+		if (!selected.face || face === selected.face) {
+			return true;
+		}
+		if (selected.core) {
+			const core = resolveCoreForFace(cores, face, cardPrint.faces);
+			if (core) {
+				return core === selected.core;
+			}
+		}
+		return (
+			typeof face.layout_position !== "number" ||
+			typeof selected.face.layout_position !== "number" ||
+			face.layout_position === selected.face.layout_position
 		);
-		if (samePosition.length === 1) {
-			return samePosition[0];
+	};
+
+	const orderedPrints = selected.print
+		? [selected.print, ...cardPrints.filter((cardPrint) => cardPrint !== selected.print)]
+		: cardPrints;
+
+	const matches: LocatedFace[] = [];
+	for (const cardPrint of orderedPrints) {
+		const faces = cardPrint.faces ?? [];
+		const orderedFaces =
+			selected.face && faces.includes(selected.face)
+				? [selected.face, ...faces.filter((face) => face !== selected.face)]
+				: faces;
+		for (const face of orderedFaces) {
+			if (
+				faceLanguage(face, cardPrint) === normalizedLanguageCode &&
+				sameSide(face, cardPrint)
+			) {
+				matches.push({ face, printId: asOptionalString(cardPrint.print_id) });
+			}
 		}
 	}
 
-	return resolvedCores.length === 1 ? resolvedCores[0] : undefined;
+	return matches.find((match) => hasRulesText(match.face)) ?? matches[0];
 }
 
 export type DefaultPrintSelection =
@@ -160,14 +227,23 @@ function releaseTime(cardPrint: CardVaultCardPrint): number | undefined {
 	return Number.isNaN(time) ? undefined : time;
 }
 
-function hasPrintedRulesText(cardPrint: CardVaultCardPrint): boolean {
-	return asOptionalString(pickPrimaryFace(cardPrint.faces)?.printed_rules_text) !== undefined;
+// Promo, marvel and gold printings often drop reminder text and are not what most players hold.
+const SPECIAL_RARITY = /promo|marvel|gold/i;
+
+function isStandardPrint(cardPrint: CardVaultCardPrint): boolean {
+	const rarity = asOptionalString(cardPrint.rarity);
+	return rarity === undefined || !SPECIAL_RARITY.test(rarity);
+}
+
+function isRegularFinish(cardPrint: CardVaultCardPrint): boolean {
+	const finish = asOptionalString(pickPrimaryFace(cardPrint.faces)?.finish_type);
+	return finish === undefined || finish === "regular";
 }
 
 // Picks the print to use when the caller did not ask for one. The upstream flag wins when
-// present; otherwise the most recently released English print, so a foreign-language or
-// first-edition print is not returned just because it is listed first. Textless prints
-// (prize cards) are skipped while another English print carries rules text.
+// present. Otherwise English prints already released are ranked by: rules text present,
+// standard rarity, latest release, regular finish, then print id, so the result does not
+// depend on the order in which upstream lists the prints.
 export function pickDefaultPrint(
 	cardPrints: CardVaultCardPrint[],
 	now: number = Date.now(),
@@ -181,24 +257,33 @@ export function pickDefaultPrint(
 		return { print: upstreamDefault, selection: "upstream_default" };
 	}
 
-	const allEnglishPrints = cardPrints.filter(isEnglishPrint);
-	const englishPrintsWithText = allEnglishPrints.filter(hasPrintedRulesText);
-	const englishPrints =
-		englishPrintsWithText.length > 0 ? englishPrintsWithText : allEnglishPrints;
-	let latest: CardVaultCardPrint | undefined;
-	let latestTime = Number.NEGATIVE_INFINITY;
-	for (const cardPrint of englishPrints) {
-		const time = releaseTime(cardPrint);
-		if (time !== undefined && time <= now && time > latestTime) {
-			latest = cardPrint;
-			latestTime = time;
-		}
-	}
-	if (latest) {
-		return { print: latest, selection: "latest_english" };
+	const englishPrints = cardPrints.filter(isEnglishPrint);
+	const rank = (cardPrint: CardVaultCardPrint) => ({
+		text: hasRulesText(pickPrimaryFace(cardPrint.faces)) ? 1 : 0,
+		standard: isStandardPrint(cardPrint) ? 1 : 0,
+		time: releaseTime(cardPrint) ?? Number.NEGATIVE_INFINITY,
+		regular: isRegularFinish(cardPrint) ? 1 : 0,
+		id: asOptionalString(cardPrint.print_id) ?? "",
+	});
+	const released = englishPrints
+		.map((cardPrint) => ({ cardPrint, key: rank(cardPrint) }))
+		.filter((entry) => Number.isFinite(entry.key.time) && entry.key.time <= now)
+		.sort(
+			(left, right) =>
+				right.key.text - left.key.text ||
+				right.key.standard - left.key.standard ||
+				right.key.time - left.key.time ||
+				right.key.regular - left.key.regular ||
+				(left.key.id < right.key.id ? -1 : left.key.id > right.key.id ? 1 : 0),
+		);
+	if (released.length > 0) {
+		return { print: released[0].cardPrint, selection: "latest_english" };
 	}
 	if (englishPrints.length > 0) {
-		return { print: englishPrints[0], selection: "first_english" };
+		const withText = englishPrints.filter((cardPrint) =>
+			hasRulesText(pickPrimaryFace(cardPrint.faces)),
+		);
+		return { print: withText[0] ?? englishPrints[0], selection: "first_english" };
 	}
 
 	return { print: cardPrints[0], selection: "first_listed" };

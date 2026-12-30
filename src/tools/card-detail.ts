@@ -40,9 +40,9 @@ Recommended flow:
 3. Provide both identifiers here when you need a specific print variant (especially for non-English cards).
 
 Notes:
-- When printId is omitted, the tool uses the upstream default print if one is flagged, otherwise the most recently released English print. printSelection reports how the print was chosen; pass printId whenever a specific print matters.
+- When printId is omitted, the tool uses the upstream default print if one is flagged, otherwise an English print that is already released, preferring one with rules text, then a standard (non-promo) print, then the latest release. printSelection reports how the print was chosen; pass printId whenever a specific print matters.
 - If the requested card or print combination does not exist, the tool returns an error message.
-- If the card has no English-language print, the en* fields (enName, enText, enTypebox) are omitted from the output. enTextPrintId and jaTextPrintId name the print those texts were read from, which can differ from printId.
+- The en* and ja* fields describe the same side of the card as the selected face, read from a print in that language that has rules text when one exists. They are omitted when no print in that language shows that side. enTextPrintId and jaTextPrintId name the print enText and jaText were read from, which can differ from printId, and are omitted when the text is.
 - An attribute that is absent has no value on that face; it is never filled from another face.
 - upstreamLegality is the current upstream state per format, with no effective date. "banned" can also mean a benched hero, the reason field does not explain the cause, and upstreamUpdatedAt is not a legality date. Confirm against the official Card Legality Policy.
 - An empty upstreamRulingsErrata does not prove that the card has no errata.
@@ -132,9 +132,14 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 					selectedPrint.faces,
 					preferredFaceId ?? printId,
 				);
-				const selectedCore = resolveCoreForFace(card.cores, selectedFace);
-				const english = findFaceByLanguage(cardPrints, "en", selectedPrint, selectedFace);
-				const japanese = findFaceByLanguage(cardPrints, "ja", selectedPrint, selectedFace);
+				const selectedCore = resolveCoreForFace(
+					card.cores,
+					selectedFace,
+					selectedPrint.faces,
+				);
+				const selection = { print: selectedPrint, face: selectedFace, core: selectedCore };
+				const english = findFaceByLanguage(cardPrints, "en", card.cores, selection);
+				const japanese = findFaceByLanguage(cardPrints, "ja", card.cores, selection);
 				const englishFace = english?.face;
 				const japaneseFace = japanese?.face;
 
@@ -165,8 +170,12 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 					selectedFaceId: asOptionalString(selectedFace?.face_id),
 					selectedFunctionalText: asOptionalString(selectedCore?.textbox),
 					printSelection,
-					enTextPrintId: english?.printId,
-					jaTextPrintId: japanese?.printId,
+					enTextPrintId: asOptionalString(englishFace?.printed_rules_text)
+						? english?.printId
+						: undefined,
+					jaTextPrintId: asOptionalString(japaneseFace?.printed_rules_text)
+						? japanese?.printId
+						: undefined,
 					sourceUrl: `${CARDVAULT_WEB_BASE}/card/${encodeURIComponent(
 						resolvedCardId,
 					)}/${encodeURIComponent(resolvedPrintId)}`,
