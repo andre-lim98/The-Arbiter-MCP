@@ -8,8 +8,11 @@ import {
 	asOptionalString,
 	asStringOrEmpty,
 	buildVariants,
+	faceLanguage,
 	findFaceByLanguage,
+	pickDefaultPrint,
 	pickPrimaryFace,
+	resolveCoreForFace,
 } from "../transform";
 
 export function registerGetCardDetailTool(server: McpServer): void {
@@ -25,8 +28,9 @@ Inputs:
 
 This tool provides:
 - Printed card data in English and other languages (when available)
-- Selected face printed text, language and source URL; not verified functional text or errata
-- Card attributes (pitch, power, defense, cost)
+- Selected face printed text (selectedPrintedText), language and source URL
+- Functional text of the selected face as recorded upstream (selectedFunctionalText); it can differ from the printed text when a card has errata, and it is not independently verified
+- Card attributes (pitch, power, defense, cost) of the selected face only
 - Publication details (set, rarity, artist)
 - All available card variations
 
@@ -36,9 +40,12 @@ Recommended flow:
 3. Provide both identifiers here when you need a specific print variant (especially for non-English cards).
 
 Notes:
-- When printId is omitted, the tool uses the default print from cardvault.fabtcg.com.
+- When printId is omitted, the tool uses the upstream default print if one is flagged, otherwise the most recently released English print. printSelection reports how the print was chosen; pass printId whenever a specific print matters.
 - If the requested card or print combination does not exist, the tool returns an error message.
-- If the card has no English-language print, the en* fields (enName, enText, enTypebox) are omitted from the output.
+- If the card has no English-language print, the en* fields (enName, enText, enTypebox) are omitted from the output. enTextPrintId and jaTextPrintId name the print those texts were read from, which can differ from printId.
+- An attribute that is absent has no value on that face; it is never filled from another face.
+- upstreamLegality is the current upstream state per format, with no effective date. "banned" can also mean a benched hero, the reason field does not explain the cause, and upstreamUpdatedAt is not a legality date. Confirm against the official Card Legality Policy.
+- An empty upstreamRulingsErrata does not prove that the card has no errata.
 
 ${UNTRUSTED_OUTPUT_NOTE}`,
 			inputSchema: z.object({
@@ -88,6 +95,7 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 
 				let selectedPrint: CardVaultCardPrint | undefined;
 				let preferredFaceId: string | undefined;
+				let printSelection: CardDetail["printSelection"] = "requested_print";
 
 				if (printId) {
 					selectedPrint = cardPrints.find(
@@ -100,6 +108,7 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 							),
 						);
 						preferredFaceId = printId;
+						printSelection = "requested_face";
 					}
 
 					if (!selectedPrint) {
@@ -114,16 +123,20 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 						};
 					}
 				} else {
-					selectedPrint =
-						cardPrints.find((cardPrint) => cardPrint.is_default) ?? cardPrints[0];
+					const defaultPrint = pickDefaultPrint(cardPrints);
+					selectedPrint = defaultPrint?.print ?? cardPrints[0];
+					printSelection = defaultPrint?.selection ?? "first_listed";
 				}
 
 				const selectedFace = pickPrimaryFace(
 					selectedPrint.faces,
 					preferredFaceId ?? printId,
 				);
-				const englishFace = findFaceByLanguage(cardPrints, "en");
-				const japaneseFace = findFaceByLanguage(cardPrints, "ja");
+				const selectedCore = resolveCoreForFace(card.cores, selectedFace);
+				const english = findFaceByLanguage(cardPrints, "en", selectedPrint, selectedFace);
+				const japanese = findFaceByLanguage(cardPrints, "ja", selectedPrint, selectedFace);
+				const englishFace = english?.face;
+				const japaneseFace = japanese?.face;
 
 				const resolvedPrintId = asOptionalString(selectedPrint.print_id) ?? printId ?? "";
 
@@ -133,6 +146,12 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 						layoutPosition: core.layout_position,
 						textbox: core.textbox,
 						typebox: core.typebox,
+						pitch: core.pitch,
+						cost: core.cost,
+						power: core.power,
+						defense: core.defense,
+						life: core.life,
+						intellect: core.intellect,
 					})),
 					upstreamLegality: card.card_legality,
 					upstreamRulingsErrata: card.rulings_errata,
@@ -142,7 +161,12 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 					apiPrintKeys: Object.keys(selectedPrint).sort(),
 					apiFaceKeys: Object.keys(selectedFace ?? {}).sort(),
 					selectedPrintedText: asOptionalString(selectedFace?.printed_rules_text),
-					selectedPrintedLanguage: asOptionalString(selectedFace?.face_language),
+					selectedPrintedLanguage: faceLanguage(selectedFace, selectedPrint),
+					selectedFaceId: asOptionalString(selectedFace?.face_id),
+					selectedFunctionalText: asOptionalString(selectedCore?.textbox),
+					printSelection,
+					enTextPrintId: english?.printId,
+					jaTextPrintId: japanese?.printId,
 					sourceUrl: `${CARDVAULT_WEB_BASE}/card/${encodeURIComponent(
 						resolvedCardId,
 					)}/${encodeURIComponent(resolvedPrintId)}`,
@@ -159,16 +183,16 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 					jaTypebox: asOptionalString(japaneseFace?.printed_typebox),
 					pitch:
 						asOptionalString(selectedFace?.printed_pitch) ??
-						asOptionalString(card.cores?.[0]?.pitch),
+						asOptionalString(selectedCore?.pitch),
 					cost:
 						asOptionalString(selectedFace?.printed_cost) ??
-						asOptionalString(card.cores?.[0]?.cost),
+						asOptionalString(selectedCore?.cost),
 					power:
 						asOptionalString(selectedFace?.printed_power) ??
-						asOptionalString(card.cores?.[0]?.power),
+						asOptionalString(selectedCore?.power),
 					defense:
 						asOptionalString(selectedFace?.printed_defense) ??
-						asOptionalString(card.cores?.[0]?.defense),
+						asOptionalString(selectedCore?.defense),
 					set:
 						asOptionalString(selectedPrint.print_set?.set_name) ??
 						asOptionalString(selectedPrint.product?.product_name),

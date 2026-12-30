@@ -4,7 +4,7 @@ import { CARDVAULT_WEB_BASE, logAxiosError, requestCardVault } from "../cardvaul
 import type { CardVaultAdvancedSearchResult, CardVaultListResponse } from "../cardvault/types";
 import { logger } from "../logger";
 import { type Card, CardOutputSchema, UNTRUSTED_OUTPUT_NOTE } from "../schemas";
-import { asOptionalString, asStringOrEmpty } from "../transform";
+import { asOptionalString, asStringOrEmpty, asStringRecord } from "../transform";
 
 export function registerSearchFabCardsTool(server: McpServer): void {
 	server.registerTool(
@@ -17,6 +17,8 @@ This tool:
 - Returns a list of cards matching the search query
 - Supports searching by card name, type, or text
 - Uses partial string matching for flexible searches
+
+Each result describes one print of the card: printId names it, and text and the attributes are that print's printed values. A search by collection code can return a different print of the same card (for example, CRU134 returns U-CRU134), so compare printId with what was asked and pass the wanted printId to get_card_detail. languages maps each available language to one printId in that language.
 
 For best results, use short and specific search terms.
 
@@ -64,6 +66,8 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 						defense: asOptionalString(card.printed_defense),
 						text: asOptionalString(card.printed_rules_text),
 						typebox: asOptionalString(card.printed_typebox),
+						printId: asOptionalString(card.print_id),
+						languages: asStringRecord(card.languages),
 					};
 				});
 
