@@ -3,7 +3,9 @@
 	"name": "the-arbiter-mcp",
 	"main": "src/index.ts",
 	"compatibility_date": "2025-03-10",
-	"compatibility_flags": ["nodejs_compat"],
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
 	"workers_dev": true,
 	"observability": {
 		"enabled": true
