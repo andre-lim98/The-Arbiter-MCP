@@ -269,7 +269,7 @@ describe("get_card_detail with incomplete metadata", () => {
 
 	it("carries the contract version", async () => {
 		const result = await detail(record, { cardId: "two-sided", printId: "JA" });
-		expect(result.contractVersion).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		expect(result.contractVersion).toMatch(/^\d{4}-\d{2}-\d{2}(\.\d+)?$/);
 	});
 
 	it("flags a requested print that is not released yet", async () => {

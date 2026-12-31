@@ -58,7 +58,9 @@ const VariantSchema = z.object({
 	url: z.string(),
 });
 
-// Bumped whenever a field is added to or removed from a tool output.
+// Identifies the shape of the tool outputs. Bump it whenever an output schema changes: the
+// date of the change, plus ".2", ".3" and so on for a later change on the same day.
+// test/contract-version.test.ts fails when a schema changes without a new version.
 export const CONTRACT_VERSION = "2026-12-31";
 
 export const CardDetailOutputSchema = z.object({

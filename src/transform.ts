@@ -23,8 +23,11 @@ export function formatLabel(value: string): string {
 		.join(" ");
 }
 
+// "UND" (undetermined) stands for a language upstream did not record: it is never presumed.
+export const UNDETERMINED_LANGUAGE = "UND";
+
 export function normalizeLanguageCode(code: string | null | undefined): string {
-	return (asOptionalString(code) ?? "en").toUpperCase();
+	return (asOptionalString(code) ?? UNDETERMINED_LANGUAGE).toUpperCase();
 }
 
 export function pickPrimaryFace(
@@ -79,10 +82,12 @@ function hasRulesText(face: CardVaultFace | undefined): boolean {
 	return asOptionalString(face?.printed_rules_text) !== undefined;
 }
 
-// Resolves the functional record (core) of a face. An explicit link wins. Without one, a
-// core is accepted only when nothing contradicts it, so values never cross faces.
+// Resolves the functional record (core) of a face. An explicit link wins, then a position
+// match. The only core of a record is accepted without either (single_core) just for a face
+// that is alone on its print: with another face on the print, the core may be that face's.
 // siblingFaces are the faces of the same print: an alternate-art back that repeats the
-// name of a linked face is the same card and shares its core.
+// name of a linked face is the same card and shares its core (same_name_sibling).
+// single_core and same_name_sibling are inferences, not links stated upstream.
 export type CoreMatch = "id" | "position" | "single_core" | "same_name_sibling";
 
 export interface CoreLink {
@@ -142,10 +147,13 @@ export function resolveCoreLink(
 		typeof face.layout_position === "number" &&
 		typeof onlyCore.layout_position === "number" &&
 		face.layout_position !== onlyCore.layout_position;
-	if (!positionsDisagree) {
+	const sharesPrint = siblingFaces.some((sibling) => sibling !== face);
+	if (!positionsDisagree && !sharesPrint) {
 		return { core: onlyCore, match: "single_core" };
 	}
 
+	// The position contradicts the core, or another face on the print may own it. Only a
+	// sibling with the same name that is itself tied to the core settles it.
 	const faceName = asOptionalString(face.printed_name);
 	const onlyCoreId = asOptionalString(onlyCore.id);
 	const sameCardSibling = siblingFaces.some(
@@ -155,7 +163,8 @@ export function resolveCoreLink(
 			asOptionalString(sibling.printed_name) === faceName &&
 			(onlyCoreId !== undefined
 				? asOptionalString(sibling.core) === onlyCoreId
-				: sibling.layout_position === onlyCore.layout_position),
+				: typeof sibling.layout_position === "number" &&
+					sibling.layout_position === onlyCore.layout_position),
 	);
 	return sameCardSibling ? { core: onlyCore, match: "same_name_sibling" } : undefined;
 }
@@ -167,15 +176,18 @@ export interface FaceSelection {
 }
 
 // Finds the face that shows, in another language, the same side of the card as the selected
-// face. A face is accepted only on evidence that it is the same side: the same core, or the
-// same position when the cores cannot settle it. Two different core links are never the same
-// side, whatever the positions say. A face with rules text is preferred, then the selected
-// face, the selected print and the remaining prints in upstream order.
+// face. A face is accepted only on evidence that it is the same side: the same declared core
+// id, the same resolved core, or the same position when the cores cannot settle it. Two
+// different core links are never the same side, whatever the positions say. Without a
+// selected face there is no side to match, so a face is accepted only on a single-sided card.
+// Among the accepted faces one with rules text is preferred; then a face of the selected
+// print, a face of a print that is not dated in the future, and upstream order.
 export function findFaceByLanguage(
 	cardPrints: CardVaultCardPrint[],
 	languageCode: string,
 	cores: CardVaultCore[] | undefined = undefined,
 	selected: FaceSelection = {},
+	now: number = Date.now(),
 ): LocatedFace | undefined {
 	const normalizedLanguageCode = languageCode.toLowerCase();
 
@@ -185,13 +197,26 @@ export function findFaceByLanguage(
 		cardPrints.every((cardPrint) => (cardPrint.faces ?? []).length <= 1);
 
 	const sameSide = (face: CardVaultFace, cardPrint: CardVaultCardPrint): boolean => {
-		if (!selected.face || face === selected.face) {
+		if (!selected.face) {
+			return singleSided;
+		}
+		if (face === selected.face) {
 			return true;
 		}
 		const selectedCoreId = asOptionalString(selected.face.core);
 		const faceCoreId = asOptionalString(face.core);
-		if (selectedCoreId && faceCoreId && selectedCoreId !== faceCoreId) {
-			return false;
+		if (selectedCoreId && faceCoreId) {
+			if (selectedCoreId !== faceCoreId) {
+				return false;
+			}
+			// Both faces name the same record. That settles it unless the record lists the
+			// id more than once, in which case the position has to tell the cores apart.
+			const declared = (cores ?? []).filter(
+				(core) => asOptionalString(core.id) === selectedCoreId,
+			).length;
+			if (declared <= 1) {
+				return true;
+			}
 		}
 		if (selected.core) {
 			const core = resolveCoreForFace(cores, face, cardPrint.faces);
@@ -212,7 +237,11 @@ export function findFaceByLanguage(
 		? [selected.print, ...cardPrints.filter((cardPrint) => cardPrint !== selected.print)]
 		: cardPrints;
 
-	const matches: LocatedFace[] = [];
+	interface Match extends LocatedFace {
+		fromSelectedPrint: boolean;
+		unreleased: boolean;
+	}
+	const matches: Match[] = [];
 	for (const cardPrint of orderedPrints) {
 		const faces = cardPrint.faces ?? [];
 		const orderedFaces =
@@ -224,12 +253,23 @@ export function findFaceByLanguage(
 				faceLanguage(face, cardPrint) === normalizedLanguageCode &&
 				sameSide(face, cardPrint)
 			) {
-				matches.push({ face, printId: asOptionalString(cardPrint.print_id) });
+				matches.push({
+					face,
+					printId: asOptionalString(cardPrint.print_id),
+					fromSelectedPrint: cardPrint === selected.print,
+					unreleased: isUnreleasedPrint(cardPrint, now),
+				});
 			}
 		}
 	}
 
-	return matches.find((match) => hasRulesText(match.face)) ?? matches[0];
+	const preferred = (candidates: Match[]): Match | undefined =>
+		candidates.find((match) => match.fromSelectedPrint) ??
+		candidates.find((match) => !match.unreleased) ??
+		candidates[0];
+	const located =
+		preferred(matches.filter((match) => hasRulesText(match.face))) ?? preferred(matches);
+	return located ? { face: located.face, printId: located.printId } : undefined;
 }
 
 export type DefaultPrintSelection =
@@ -283,8 +323,11 @@ function isRegularFinish(cardPrint: CardVaultCardPrint): boolean {
 // Picks the print to use when the caller did not ask for one. The upstream flag wins unless
 // that print is dated in the future. Otherwise English prints already released are ranked by:
 // rules text present, standard rarity, latest release, regular finish, then print id, so the
-// result does not depend on the order in which upstream lists the prints. An unreleased print
-// is returned only when the card has nothing else to offer.
+// result does not depend on the order in which upstream lists the prints. English is kept
+// ahead of release status on purpose: when every English print is dated in the future, one of
+// them is returned (first_english) even if a print in another language is already released,
+// because a default in another language is what this function exists to avoid. The caller
+// flags it as unreleased. A print without a usable date is not known to be released.
 export function pickDefaultPrint(
 	cardPrints: CardVaultCardPrint[],
 	now: number = Date.now(),
