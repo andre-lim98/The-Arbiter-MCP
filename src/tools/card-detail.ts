@@ -3,16 +3,22 @@ import { z } from "zod";
 import { CARDVAULT_WEB_BASE, fetchCardById, logAxiosError } from "../cardvault/client";
 import type { CardVaultCardPrint } from "../cardvault/types";
 import { logger } from "../logger";
-import { type CardDetail, CardDetailOutputSchema, UNTRUSTED_OUTPUT_NOTE } from "../schemas";
+import {
+	CONTRACT_VERSION,
+	type CardDetail,
+	CardDetailOutputSchema,
+	UNTRUSTED_OUTPUT_NOTE,
+} from "../schemas";
 import {
 	asOptionalString,
 	asStringOrEmpty,
 	buildVariants,
 	faceLanguage,
 	findFaceByLanguage,
+	isUnreleasedPrint,
 	pickDefaultPrint,
 	pickPrimaryFace,
-	resolveCoreForFace,
+	resolveCoreLink,
 } from "../transform";
 
 export function registerGetCardDetailTool(server: McpServer): void {
@@ -40,10 +46,12 @@ Recommended flow:
 3. Provide both identifiers here when you need a specific print variant (especially for non-English cards).
 
 Notes:
-- When printId is omitted, the tool uses the upstream default print if one is flagged, otherwise an English print that is already released, preferring one with rules text, then a standard (non-promo) print, then the latest release. printSelection reports how the print was chosen; pass printId whenever a specific print matters.
+- When printId is omitted, the tool uses the upstream default print if one is flagged and not dated in the future, otherwise an English print that is already released, preferring one with rules text, then a standard (non-promo) print, then the latest release. A promo can therefore be chosen when it is the only released English print with rules text; rarity tells. printSelection reports how the print was chosen; pass printId whenever a specific print matters.
+- selectedReleaseDate is the upstream release date of the selected print. selectedPrintUnreleased is true when that date is in the future, whether the print was requested or chosen; an unreleased print is chosen only when the card has no English print that is released or undated. Neither says anything about tournament legality.
 - If the requested card or print combination does not exist, the tool returns an error message.
 - The en* and ja* fields describe the same side of the card as the selected face, read from a print in that language that has rules text when one exists. They are omitted when no print in that language shows that side. enTextPrintId and jaTextPrintId name the print enText and jaText were read from, which can differ from printId, and are omitted when the text is.
-- An attribute that is absent has no value on that face; it is never filled from another face.
+- pitch, cost, power and defense are the printed value of the selected face, or else the value of its core. selectedCoreMatch says how the face was tied to its core: id, position, single_core, same_name_sibling, or none. With none, an absent attribute means the data was not enough to tell, not that the face lacks the value. A value is never taken from a core tied to another face.
+- contractVersion identifies the shape of this response.
 - upstreamLegality is the current upstream state per format, with no effective date. "banned" can also mean a benched hero, the reason field does not explain the cause, and upstreamUpdatedAt is not a legality date. Confirm against the official Card Legality Policy.
 - An empty upstreamRulingsErrata does not prove that the card has no errata.
 
@@ -132,11 +140,12 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 					selectedPrint.faces,
 					preferredFaceId ?? printId,
 				);
-				const selectedCore = resolveCoreForFace(
+				const selectedCoreLink = resolveCoreLink(
 					card.cores,
 					selectedFace,
 					selectedPrint.faces,
 				);
+				const selectedCore = selectedCoreLink?.core;
 				const selection = { print: selectedPrint, face: selectedFace, core: selectedCore };
 				const english = findFaceByLanguage(cardPrints, "en", card.cores, selection);
 				const japanese = findFaceByLanguage(cardPrints, "ja", card.cores, selection);
@@ -170,6 +179,10 @@ ${UNTRUSTED_OUTPUT_NOTE}`,
 					selectedFaceId: asOptionalString(selectedFace?.face_id),
 					selectedFunctionalText: asOptionalString(selectedCore?.textbox),
 					printSelection,
+					contractVersion: CONTRACT_VERSION,
+					selectedCoreMatch: selectedCoreLink?.match ?? "none",
+					selectedReleaseDate: asOptionalString(selectedPrint.product?.release_date),
+					selectedPrintUnreleased: isUnreleasedPrint(selectedPrint) ? true : undefined,
 					enTextPrintId: asOptionalString(englishFace?.printed_rules_text)
 						? english?.printId
 						: undefined,

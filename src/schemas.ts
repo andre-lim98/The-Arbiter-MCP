@@ -58,7 +58,16 @@ const VariantSchema = z.object({
 	url: z.string(),
 });
 
+// Bumped whenever a field is added to or removed from a tool output.
+export const CONTRACT_VERSION = "2026-12-31";
+
 export const CardDetailOutputSchema = z.object({
+	contractVersion: z.string().optional(),
+	selectedCoreMatch: z
+		.enum(["id", "position", "single_core", "same_name_sibling", "none"])
+		.optional(),
+	selectedReleaseDate: z.string().optional(),
+	selectedPrintUnreleased: z.boolean().optional(),
 	upstreamCores: z.array(z.unknown()).optional(),
 	upstreamLegality: z.unknown().optional(),
 	upstreamRulingsErrata: z.unknown().optional(),
