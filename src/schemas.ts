@@ -17,6 +17,8 @@ const CardSchema = z.object({
 	defense: z.string().optional(),
 	text: z.string().optional(),
 	typebox: z.string().optional(),
+	printId: z.string().optional(),
+	languages: z.record(z.string(), z.string()).optional(),
 });
 
 export const CardOutputSchema = z.array(CardSchema);
@@ -56,7 +58,18 @@ const VariantSchema = z.object({
 	url: z.string(),
 });
 
+// Identifies the shape of the tool outputs. Bump it whenever an output schema changes: the
+// date of the change, plus ".2", ".3" and so on for a later change on the same day.
+// test/contract-version.test.ts fails when a schema changes without a new version.
+export const CONTRACT_VERSION = "2026-12-31";
+
 export const CardDetailOutputSchema = z.object({
+	contractVersion: z.string().optional(),
+	selectedCoreMatch: z
+		.enum(["id", "position", "single_core", "same_name_sibling", "none"])
+		.optional(),
+	selectedReleaseDate: z.string().optional(),
+	selectedPrintUnreleased: z.boolean().optional(),
 	upstreamCores: z.array(z.unknown()).optional(),
 	upstreamLegality: z.unknown().optional(),
 	upstreamRulingsErrata: z.unknown().optional(),
@@ -67,6 +80,20 @@ export const CardDetailOutputSchema = z.object({
 	apiFaceKeys: z.array(z.string()).optional(),
 	selectedPrintedText: z.string().optional(),
 	selectedPrintedLanguage: z.string().optional(),
+	selectedFaceId: z.string().optional(),
+	selectedFunctionalText: z.string().optional(),
+	printSelection: z
+		.enum([
+			"requested_print",
+			"requested_face",
+			"upstream_default",
+			"latest_english",
+			"first_english",
+			"first_listed",
+		])
+		.optional(),
+	enTextPrintId: z.string().optional(),
+	jaTextPrintId: z.string().optional(),
 	sourceUrl: z.string().optional(),
 	retrievedAt: z.string().optional(),
 	functionalTextVerified: z.boolean().optional(),

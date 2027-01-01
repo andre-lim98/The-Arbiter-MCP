@@ -19,6 +19,8 @@ export interface CardVaultFace {
 	printed_artist?: string | null;
 	image?: CardVaultImage;
 	layout_position?: number;
+	// Identifier of the core (functional record) this face belongs to.
+	core?: string | null;
 }
 
 export interface CardVaultAdvancedSearchResult {
@@ -31,6 +33,7 @@ export interface CardVaultAdvancedSearchResult {
 	printed_defense?: string | null;
 	printed_rules_text?: string | null;
 	printed_typebox?: string | null;
+	languages?: unknown;
 	faces?: Array<{
 		image?: CardVaultImage;
 		layout_position?: number;
@@ -39,6 +42,7 @@ export interface CardVaultAdvancedSearchResult {
 
 export interface CardVaultProduct {
 	product_name?: string | null;
+	release_date?: string | null;
 }
 
 export interface CardVaultPrintSet {
@@ -57,6 +61,7 @@ export interface CardVaultCardPrint {
 }
 
 export interface CardVaultCore {
+	id?: string;
 	textbox?: unknown;
 	layout_position?: number;
 	name?: string;
@@ -65,6 +70,8 @@ export interface CardVaultCore {
 	cost?: string | null;
 	power?: string | null;
 	defense?: string | null;
+	life?: string | null;
+	intellect?: string | null;
 }
 
 export interface CardVaultCardRecord {
