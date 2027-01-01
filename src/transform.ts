@@ -153,18 +153,27 @@ export function resolveCoreLink(
 	}
 
 	// The position contradicts the core, or another face on the print may own it. Only a
-	// sibling with the same name that is itself tied to the core settles it.
+	// sibling with the same name that is itself tied to the core settles it: by naming the
+	// core, or by sitting at the core's position. A sibling that names another record is not
+	// tied to this one, unless this one has no id for it to name.
 	const faceName = asOptionalString(face.printed_name);
 	const onlyCoreId = asOptionalString(onlyCore.id);
+	const tiedToOnlyCore = (sibling: CardVaultFace): boolean => {
+		const siblingCoreId = asOptionalString(sibling.core);
+		if (onlyCoreId !== undefined && siblingCoreId !== undefined) {
+			return siblingCoreId === onlyCoreId;
+		}
+		return (
+			typeof sibling.layout_position === "number" &&
+			sibling.layout_position === onlyCore.layout_position
+		);
+	};
 	const sameCardSibling = siblingFaces.some(
 		(sibling) =>
 			sibling !== face &&
 			faceName !== undefined &&
 			asOptionalString(sibling.printed_name) === faceName &&
-			(onlyCoreId !== undefined
-				? asOptionalString(sibling.core) === onlyCoreId
-				: typeof sibling.layout_position === "number" &&
-					sibling.layout_position === onlyCore.layout_position),
+			tiedToOnlyCore(sibling),
 	);
 	return sameCardSibling ? { core: onlyCore, match: "same_name_sibling" } : undefined;
 }
@@ -175,10 +184,11 @@ export interface FaceSelection {
 	core?: CardVaultCore;
 }
 
-// Finds the face that shows, in another language, the same side of the card as the selected
-// face. A face is accepted only on evidence that it is the same side: the same declared core
-// id, the same resolved core, or the same position when the cores cannot settle it. Two
-// different core links are never the same side, whatever the positions say. Without a
+// Finds the face that shows, in the given language, the same side of the card as the selected
+// face, which may be the selected face itself. A face is accepted only on evidence that it is
+// the same side: the same declared core id, the same resolved core, or the same position when
+// the cores cannot settle it. Two different core links are never the same side, whatever the
+// positions say, and neither are two faces that resolve to two different cores. Without a
 // selected face there is no side to match, so a face is accepted only on a single-sided card.
 // Among the accepted faces one with rules text is preferred; then a face of the selected
 // print, a face of a print that is not dated in the future, and upstream order.
@@ -209,13 +219,19 @@ export function findFaceByLanguage(
 			if (selectedCoreId !== faceCoreId) {
 				return false;
 			}
-			// Both faces name the same record. That settles it unless the record lists the
-			// id more than once, in which case the position has to tell the cores apart.
+			// Both faces name the same record. That settles it when the record lists the id
+			// once. Listed twice, the position has to tell the cores apart, below. Not listed
+			// at all, the shared id still counts unless each face resolves, by its position,
+			// to a different core: then the data contradicts itself and nothing is matched.
 			const declared = (cores ?? []).filter(
 				(core) => asOptionalString(core.id) === selectedCoreId,
 			).length;
-			if (declared <= 1) {
+			if (declared === 1) {
 				return true;
+			}
+			if (declared === 0) {
+				const core = resolveCoreForFace(cores, face, cardPrint.faces);
+				return !(selected.core && core && core !== selected.core);
 			}
 		}
 		if (selected.core) {
@@ -417,7 +433,7 @@ export function buildVariants(
 				continue;
 			}
 
-			const language = normalizeLanguageCode(face.face_language ?? cardPrint.print_language);
+			const language = normalizeLanguageCode(faceLanguage(face, cardPrint));
 			const setName =
 				asOptionalString(cardPrint.product?.product_name) ??
 				asOptionalString(cardPrint.print_set?.set_name) ??
